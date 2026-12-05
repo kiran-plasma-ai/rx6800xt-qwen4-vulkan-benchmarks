@@ -4,7 +4,7 @@ Raw runs behind the [README](README.md). Machine and method are described in
 [docs/SETUP.md](docs/SETUP.md). Every number here is a measurement on this one
 box, not a claim about other hardware.
 
-## Headline: a real 128K prompt
+## Headline: 129K tokens of filler, one cold run
 
 One cold request against the live service, no prefix cache, server already loaded:
 
@@ -12,14 +12,18 @@ One cold request against the live service, no prefix cache, server already loade
 |---|---:|---:|---:|---:|
 | **129,001 input / 128 output** | **964 t/s** | **73.5 t/s** | 10.35 Wh total, **0.080 Wh per 1k prompt tokens** | **15.34 GiB** |
 
-That is a 129,001-token prompt actually processed, not a 128K context allocation
-with a short prompt. Mean GPU power over the request was 280.0 W. Net energy,
-after subtracting the 31.1 W idle floor, was 0.071 Wh per 1k prompt tokens.
+The prompt is 12,900 copies of `The quick brown fox jumps over the lazy dog.`,
+which the server tokenized to 129,001 tokens. It is filler, not real text. The
+measurement is still valid: it fills the 128K context and measures throughput at
+depth, which is the point of this configuration.
+
+Mean GPU power over the request was 280.0 W. Net energy, after subtracting the
+31.1 W idle floor, was 0.071 Wh per 1k prompt tokens.
 
 ## Throughput ladder
 
 Same service, same quant, same request shape. Each row is one cold run except
-the 4K row, which had a warmup.
+the 4K row, which had a warmup. Every prompt is repeated filler sentences.
 
 | input | output | prefill t/s | mean GPU power | energy per 1k prompt | peak VRAM |
 |---:|---:|---:|---:|---:|---:|
@@ -150,7 +154,7 @@ the next one to inspect for a repeatable failure mode.
   benchmarked here.
 - Run-to-run spread on this box is a few percent. Compare numbers from one
   session.
-- The 129K row is a single cold run. It was not repeated.
+- The 129K row is a single cold run of repeated filler text. It was not repeated.
 
 ## Model files
 

@@ -5,18 +5,25 @@ desktop running. No ROCm, no CUDA, no matrix-core path.
 
 ## Headline
 
-A **129,001-token prompt at 964 t/s** on one cold request, decoding at
-**73.5 t/s**, peaking at **15.34 GiB VRAM** and costing **10.35 Wh** of GPU
-energy.
+A **129,001-token prompt at 964 t/s**, decoding at **73.5 t/s**, peaking at
+**15.34 GiB VRAM** and costing **10.35 Wh** of GPU energy.
 
-That is a real 128K prompt, not a 128K context allocation with a short prompt.
-It was one cold run with no prefix cache.
+The prompt is 12,900 copies of one filler sentence, not real text. It exists to
+fill the 128K context and measure throughput at depth, which is what the
+configuration is for: a model whose weights and engram table together exceed
+the card's memory. It was one cold run with no prefix cache.
 
-## Why this is interesting
+<img src="docs/qwen4_rx6800xt_llama.cpp_80token_per_second.png" alt="llm-visuals dashboard: Qwen4 decode speed vs context" width="633">
+
+Live dashboard from [llm-visuals](https://github.com/DingoOz/llm-visuals):
+decode speed stays within 13% from short context to 251k tokens, at 15.3/16.0
+GiB VRAM and 187 W.
+
+## The memory problem
 
 Qwen4-35B-A3B is 35B total parameters with 3B active per token, plus a 20B
-n-gram/engram table that has to live somewhere. The weights and the engram table
-together are 25.5 GB. A 16 GB card cannot hold both resident.
+n-gram/engram table. The weights and the engram table together are about
+25.5 GB. A 16 GB card cannot hold both resident.
 
 The setup that works:
 
@@ -24,20 +31,23 @@ The setup that works:
 - The engram/PLE table stays on CPU and disk, loaded with `--ple` and pinned off
   the GPU with `-ot per_layer_token_embd=CPU`.
 - q4_0 KV at 131,072 context on Vulkan.
-- Peak 15.34 GiB of 15.98 GiB, leaving 0.64 GiB free with the compositor running.
 
-Tool calling works in this configuration.
+Peak use was 15.34 GiB of 15.98 GiB, 96% of the card, with 0.64 GiB free and
+the compositor running. That is the limit, not headroom.
 
 ## Results
 
-| workload | prefill | generation | energy |
-|---|---:|---:|---:|
-| **129,001 in / 128 out, cold** | **964 t/s** | **73.5 t/s** | 0.080 Wh/1k prompt |
-| 63,501 in / 1 out | 1,183 t/s | — | 0.066 Wh/1k prompt |
-| 4,091 in / 1 out | 1,938 t/s | — | 0.041 Wh/1k prompt |
-| 481 in / 128 out, shallow | 1,588 t/s | 101.5 t/s | 0.648 Wh/1k generated |
+| workload | quant | prefill | generation | energy |
+|---|---|---:|---:|---:|
+| **129,001 in / 128 out, cold** | IQ2_S | **964 t/s** | **73.5 t/s** | 0.080 Wh/1k prompt |
+| 63,501 in / 1 out, cold | IQ2_S | 1,183 t/s | — | 0.066 Wh/1k prompt |
+| 4,091 in / 1 out, warmed | IQ2_S | 1,938 t/s | — | 0.041 Wh/1k prompt |
+| 481 in / 128 out, median of 3 | IQ2_XXS | 1,588 t/s | 101.5 t/s | 0.648 Wh/1k generated |
 
-Prefill drops 2.0x from 4K to 129K. Generation holds.
+Prefill drops 2.0x from 4K to 129K. Generation holds. The long rows are single
+cold runs; the 481 row is a median of three warm runs on a different quant.
+Every prompt is repeated filler sentences, so these are depth measurements, not
+quality measurements.
 
 A five-task SWE-bench Pro V2 HARD-51 pilot scored **4/5** on this configuration.
 See [RESULTS.md](RESULTS.md) for the raw runs, the energy method, and the
@@ -46,7 +56,7 @@ caveats.
 ## Setup
 
 **Model:** `unsloth/Qwen4-35B-A3B-GGUF`, UD-IQ2_S. Weights 14.02 GB, separate
-PLE/engram shard 11.52 GB. Text and vision units; no MTP drafter loaded.
+PLE/engram shard 11.52 GB, both from the same repo revision.
 
 **Engine:** llama.cpp `1.1.0-dev`, commit `59b7165` (tag `b12973`), Vulkan
 backend, RADV Mesa 26.3.1.
@@ -70,8 +80,9 @@ llama-server \
 ```
 
 The systemd units in [systemd/](systemd/) are the text and vision variants of
-this command. They carry `Conflicts=` against every other served unit, because
-only one model can hold its weights at a time on one card.
+this command. The text unit runs 128K context; the vision unit adds the F16
+projector at 64K. They carry `Conflicts=` against every other served unit,
+because only one model can hold its weights at a time on one card.
 
 ## Reproduce
 
@@ -93,7 +104,7 @@ Start the service:
 cp systemd/llama-server-qwen4.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user start llama-server-qwen4
-curl -sf http://127.0.0.1:8882/health   # ~60 s to load
+curl -sf http://127.0.0.1:8882/health   # ~5 s to load
 ```
 
 `llama-bench` cannot measure this model. It does not load the PLE shard, so the
@@ -106,10 +117,16 @@ the host so a Docker task network can reach the server.
 
 ## Limits
 
-One GPU, one machine, one cold 128K run. UD-IQ2_S is an aggressive quant and its
-output quality was not benchmarked here. The shallow rate table used a synthetic
-481-token prompt. Run-to-run spread on this box is a few percent, and the
-desktop compositor was active throughout.
+One GPU, one machine, one cold 128K run. UD-IQ2_S and UD-IQ2_XXS are aggressive
+quants and their output quality was not benchmarked here.
+
+The long-context prompts are repeated filler sentences, so the numbers measure
+throughput at depth, not response quality. The shallow rate table used a
+synthetic 481-token prompt. Run-to-run spread on this box is a few percent, and
+the desktop compositor was active throughout.
+
+A single tool-call probe returned a valid call, so tool calling is not broken in
+this configuration, but it was not benchmarked.
 
 The units in `systemd/` bind `0.0.0.0` for the container benchmark path. llama-server has
 **no authentication**, so keep a firewall rule in front of that bind and do not
