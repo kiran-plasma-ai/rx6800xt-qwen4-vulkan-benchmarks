@@ -45,6 +45,26 @@ The service now runs two slots of 98,304 tokens (`-c 196608 -np 2`, q4_0 KV),
 about 15.5 GiB of VRAM idle with browsers open. The rows above were measured on
 the earlier single-slot 131,072-token service.
 
+## MTP drafter: measured, not adopted
+
+The model card recommends `--spec-type draft-mtp` for 1.3x speed. On b12973 the
+MTP head loads from nextn tensors already in the main GGUF, so no extra file is
+needed. Same 481-token filler request, greedy, on the current 2 x 96K config:
+
+| config | prefill t/s | decode t/s | draft acceptance |
+|---|---:|---:|---:|
+| no MTP | 1,550.8 | 98.4 | — |
+| `--spec-type draft-mtp --spec-draft-n-max 2` | 284.8 | 94.0 | 84/84, mean len 3.0 |
+
+Acceptance was perfect because the filler prompt is repetitive. Real text will
+accept less, so decode would fall further. The draft loop costs more than it
+saves on this card and is not enabled.
+
+The card also suggests a Q8_0 engram for about 6% lower KL divergence at zero
+VRAM. The served IQ2_S pack's second shard is already the 11.52 GB engram table,
+the same size as the repo's IQ4_NL engram. The Q8_0 engram is 21.76 GB, doubling
+the streamed bytes and RAM pressure, so it was not adopted.
+
 ## Shallow benchmark: the fixed 481-token request
 
 A separate measurement, made with a fixed synthetic prompt and greedy decoding.
