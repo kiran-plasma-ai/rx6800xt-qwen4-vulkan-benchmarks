@@ -39,6 +39,12 @@ The short rows are per generated token because 128 output tokens is the only
 sample large enough to time. The long rows are per prompt token because one
 output token cannot measure a rate.
 
+## Current serving config
+
+The service now runs two slots of 98,304 tokens (`-c 196608 -np 2`, q4_0 KV),
+about 15.5 GiB of VRAM idle with browsers open. The rows above were measured on
+the earlier single-slot 131,072-token service.
+
 ## Shallow benchmark: the fixed 481-token request
 
 A separate measurement, made with a fixed synthetic prompt and greedy decoding.

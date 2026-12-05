@@ -1,5 +1,5 @@
 [Unit]
-Description=llama.cpp server (Qwen4 35B A3B IQ2_S, llama.cpp b12973, Vulkan, 128K)
+Description=llama.cpp server (Qwen4 35B A3B IQ2_S, llama.cpp b12973, Vulkan, 2 x 96K)
 After=network.target
 # One card: only one of the served models can hold its weights at a time.
 # PLE/engram table stays on CPU/disk via --ple and -ot per_layer_token_embd=CPU.
@@ -14,10 +14,10 @@ ExecStart=%h/.local/share/llama.cpp-qwen4/bin/llama-server \
     -ngl 999 \
     -fit off \
     -ot 'per_layer_token_embd=CPU' \
-    -c 131072 \
+    -c 196608 \
     -ctk q4_0 \
     -ctv q4_0 \
-    -np 1 \
+    -np 2 \
     -ub 512 \
     --jinja \
     -fa on \

@@ -76,7 +76,7 @@ llama-server \
   -m Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf \
   --ple Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf \
   -ngl 999 -fit off -ot 'per_layer_token_embd=CPU' \
-  -c 131072 -ctk q4_0 -ctv q4_0 -np 1 -ub 512 \
+  -c 196608 -ctk q4_0 -ctv q4_0 -np 2 -ub 512 \
   --jinja -fa on --metrics \
   --chat-template-kwargs '{"reasoning_effort":"low"}' \
   --alias qwen4-35b-a3b \
@@ -84,9 +84,10 @@ llama-server \
 ```
 
 The systemd units in [systemd/](systemd/) are the text and vision variants of
-this command. The text unit runs 128K context; the vision unit adds the F16
-projector at 64K. They carry `Conflicts=` against every other served unit,
-because only one model can hold its weights at a time on one card.
+this command. The text unit runs two 96K slots (`-c 196608 -np 2`); the vision
+unit adds the F16 projector at 64K. They carry `Conflicts=` against every
+other served unit, because only one model can hold its weights at a time on
+one card.
 
 ## Reproduce
 
@@ -123,6 +124,9 @@ the host so a Docker task network can reach the server.
 
 One GPU, one machine, one cold 128K run. UD-IQ2_S and UD-IQ2_XXS are aggressive
 quants and their output quality was not benchmarked here.
+
+The 129K row was measured before the service moved to two 96K slots. Each slot
+now caps at 98,304 tokens; a single request above that limit will not fit.
 
 The long-context prompts are repeated filler sentences, so the numbers measure
 throughput at depth, not response quality. The shallow rate table used a
