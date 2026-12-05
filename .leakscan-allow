@@ -1,0 +1,5 @@
+.leakscan-allow:.*
+# Reviewed false positives: docker networking defaults and generic "gateway" usage
+# These are standard docker bridge addresses and the word "gateway" in its
+# networking sense (docker0 bridge), not local host references.
+bench/swebench-docker-setup.sh:.*
