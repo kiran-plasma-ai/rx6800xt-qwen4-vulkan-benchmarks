@@ -1,0 +1,34 @@
+[Unit]
+Description=llama.cpp server (Qwen4 35B A3B IQ2_S, llama.cpp b12973, Vulkan, 128K)
+After=network.target
+# One card: only one of the served models can hold its weights at a time.
+# PLE/engram table stays on CPU/disk via --ple and -ot per_layer_token_embd=CPU.
+Conflicts=llama-server-inkling.service llama-server-inkling-ablate.service llama-server-bonsai.service llama-server-hy-mt3.service llama-server-surya.service llama-server-qwen3-8b.service rustingstrata-inkling.service llama-server-caveling.service llama-server-caveling-stats.service llama-server-caveling-pi.service llama-server-qwen38-27b.service llama-server-qwen35-9b.service llama-server-huihui.service llama-server-huihui-d4adfb47.service llama-server-huihui-pi.service
+
+[Service]
+Type=simple
+Environment=LD_LIBRARY_PATH=%h/.local/share/llama.cpp-qwen4/lib
+ExecStart=%h/.local/share/llama.cpp-qwen4/bin/llama-server \
+    -m %h/models/qwen4/iq2_s/UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf \
+    --ple %h/models/qwen4/iq2_s/UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf \
+    -ngl 999 \
+    -fit off \
+    -ot 'per_layer_token_embd=CPU' \
+    -c 131072 \
+    -ctk q4_0 \
+    -ctv q4_0 \
+    -np 1 \
+    -ub 512 \
+    --jinja \
+    -fa on \
+    --metrics \
+    --chat-template-kwargs '{"reasoning_effort":"low"}' \
+    --alias qwen4-35b-a3b \
+    --host 0.0.0.0 \
+    --port 8882 \
+    --timeout 600
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

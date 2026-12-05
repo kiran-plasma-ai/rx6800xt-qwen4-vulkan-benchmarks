@@ -1,0 +1,120 @@
+# Qwen4-35B-A3B on an RX 6800 XT
+
+Vulkan-only llama.cpp results for a 35B MoE on a 16 GB RDNA2 card, with the
+desktop running. No ROCm, no CUDA, no matrix-core path.
+
+## Headline
+
+A **129,001-token prompt at 964 t/s** on one cold request, decoding at
+**73.5 t/s**, peaking at **15.34 GiB VRAM** and costing **10.35 Wh** of GPU
+energy.
+
+That is a real 128K prompt, not a 128K context allocation with a short prompt.
+It was one cold run with no prefix cache.
+
+## Why this is interesting
+
+Qwen4-35B-A3B is 35B total parameters with 3B active per token, plus a 20B
+n-gram/engram table that has to live somewhere. The weights and the engram table
+together are 25.5 GB. A 16 GB card cannot hold both resident.
+
+The setup that works:
+
+- All transformer layers on the GPU (`-ngl 999`, `-fit off`).
+- The engram/PLE table stays on CPU and disk, loaded with `--ple` and pinned off
+  the GPU with `-ot per_layer_token_embd=CPU`.
+- q4_0 KV at 131,072 context on Vulkan.
+- Peak 15.34 GiB of 15.98 GiB, leaving 0.64 GiB free with the compositor running.
+
+Tool calling works in this configuration.
+
+## Results
+
+| workload | prefill | generation | energy |
+|---|---:|---:|---:|
+| **129,001 in / 128 out, cold** | **964 t/s** | **73.5 t/s** | 0.080 Wh/1k prompt |
+| 63,501 in / 1 out | 1,183 t/s | — | 0.066 Wh/1k prompt |
+| 4,091 in / 1 out | 1,938 t/s | — | 0.041 Wh/1k prompt |
+| 481 in / 128 out, shallow | 1,588 t/s | 101.5 t/s | 0.648 Wh/1k generated |
+
+Prefill drops 2.0x from 4K to 129K. Generation holds.
+
+A five-task SWE-bench Pro V2 HARD-51 pilot scored **4/5** on this configuration.
+See [RESULTS.md](RESULTS.md) for the raw runs, the energy method, and the
+caveats.
+
+## Setup
+
+**Model:** `unsloth/Qwen4-35B-A3B-GGUF`, UD-IQ2_S. Weights 14.02 GB, separate
+PLE/engram shard 11.52 GB. Text and vision units; no MTP drafter loaded.
+
+**Engine:** llama.cpp `1.1.0-dev`, commit `59b7165` (tag `b12973`), Vulkan
+backend, RADV Mesa 26.3.1.
+
+**Hardware:** Ryzen 5 5600X, 31 GiB RAM, Radeon RX 6800 XT 16 GB (`gfx1030`).
+Vulkan/RADV only. ROCm 10.1 segfaults on `hipStreamCreate` on this machine, so
+HIP is not an option here and was not attempted.
+
+**Server flags:**
+
+```sh
+llama-server \
+  -m Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf \
+  --ple Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf \
+  -ngl 999 -fit off -ot 'per_layer_token_embd=CPU' \
+  -c 131072 -ctk q4_0 -ctv q4_0 -np 1 -ub 512 \
+  --jinja -fa on --metrics \
+  --chat-template-kwargs '{"reasoning_effort":"low"}' \
+  --alias qwen4-35b-a3b \
+  --host 127.0.0.1 --port 8882 --timeout 600
+```
+
+The systemd units in [systemd/](systemd/) are the text and vision variants of
+this command. They carry `Conflicts=` against every other served unit, because
+only one model can hold its weights at a time on one card.
+
+## Reproduce
+
+Build the engine:
+
+```sh
+bench/build-llama-vulkan.sh b12973 ~/.local/share/llama.cpp-qwen4
+```
+
+The script clones Vulkan and SPIRV headers into `/tmp` when the distro has no
+SDK package, and installs into the given prefix. CMake strips RUNPATH on
+install, so every invocation needs
+`LD_LIBRARY_PATH=~/.local/share/llama.cpp-qwen4/lib`. That is a property of the
+install, not a broken build.
+
+Start the service:
+
+```sh
+cp systemd/llama-server-qwen4.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user start llama-server-qwen4
+curl -sf http://127.0.0.1:8882/health   # ~60 s to load
+```
+
+`llama-bench` cannot measure this model. It does not load the PLE shard, so the
+`--ple` option is not registered for it. The numbers above come from server
+requests through `/completion`; the exact request, prompt and sampling are in
+[RESULTS.md](RESULTS.md).
+
+For a containerized agent run, `bench/swebench-docker-setup.sh 8882` prepares
+the host so a Docker task network can reach the server.
+
+## Limits
+
+One GPU, one machine, one cold 128K run. UD-IQ2_S is an aggressive quant and its
+output quality was not benchmarked here. The shallow rate table used a synthetic
+481-token prompt. Run-to-run spread on this box is a few percent, and the
+desktop compositor was active throughout.
+
+The units in `systemd/` bind `0.0.0.0` for the container benchmark path. llama-server has
+**no authentication**, so keep a firewall rule in front of that bind and do not
+widen it further.
+
+## License
+
+[MIT](LICENSE)
