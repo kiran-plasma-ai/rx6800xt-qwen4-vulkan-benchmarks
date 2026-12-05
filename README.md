@@ -8,16 +8,20 @@ desktop running. No ROCm, no CUDA, no matrix-core path.
 A **129,001-token prompt at 964 t/s**, decoding at **73.5 t/s**, peaking at
 **15.34 GiB VRAM** and costing **10.35 Wh** of GPU energy.
 
-The prompt is 12,900 copies of one filler sentence, not real text. It exists to
-fill the 128K context and measure throughput at depth, which is what the
+The long-context benchmark fills the 128K window with a repeated filler
+sentence. It exists to measure throughput at depth, which is what the
 configuration is for: a model whose weights and engram table together exceed
 the card's memory. It was one cold run with no prefix cache.
 
-<img src="docs/qwen4_rx6800xt_llama.cpp_80token_per_second.png" alt="llm-visuals dashboard: Qwen4 decode speed vs context" width="633">
+<img src="docs/qwen4_rx6800xt_llama.cpp_80token_per_second.png" alt="llm-visuals dashboard: Qwen4 decode speed vs context on real sessions" width="633">
 
-Live dashboard from [llm-visuals](https://github.com/DingoOz/llm-visuals):
-decode speed stays within 13% from short context to 251k tokens, at 15.3/16.0
-GiB VRAM and 187 W.
+Live dashboard from [llm-visuals](https://github.com/DingoOz/llm-visuals),
+captured during real agentic sessions on the same server: decode speed holds
+within 13% from short context to 251k tokens, at 15.3/16.0 GiB VRAM and 187 W.
+Those numbers are consistent with the benchmark rows below.
+
+The 15.34 GiB peak left about 0.6 GiB free for the compositor and several
+browser windows open. The card is close to its limit, but it holds.
 
 ## The memory problem
 
@@ -33,7 +37,7 @@ The setup that works:
 - q4_0 KV at 131,072 context on Vulkan.
 
 Peak use was 15.34 GiB of 15.98 GiB, 96% of the card, with 0.64 GiB free and
-the compositor running. That is the limit, not headroom.
+the compositor running. The card is at its limit and still holds.
 
 ## Results
 
