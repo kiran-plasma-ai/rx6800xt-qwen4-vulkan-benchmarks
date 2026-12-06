@@ -173,33 +173,6 @@ than a context or harness problem, though one task cannot prove the cause.
 This is a five-task pilot, not a HARD-51 solve rate. The failed Ansible task is
 the next one to inspect for a repeatable failure mode.
 
-## ISTA-DASLab GSQ-RCO IQ3_XXS (current live service)
-
-The current live unit is `llama-server-qwen4-ista`, not the IQ2_S unit the
-headline numbers use. Model: ISTA-DASLab GSQ-RCO IQ3_XXS, 15.54 GB of experts
-plus the shared Q8 engram, 21.76 GB. Context is 131,072, KV is q4_0, one slot.
-
-All rows are `/completion` requests with `cache_prompt: false`, temperature 0,
-top-k 1, seed 42 and 128 output tokens. Each row is one run; no warmup was
-performed. Power is GPU PPT from `power1_average`, sampled at 100 ms. Gross
-energy includes the 36.8 W idle floor.
-
-| workload | prefill | generation | wall | mean GPU power | gross energy | peak VRAM |
-|---|---:|---:|---:|---:|---:|---:|
-| 129,001 in / 128 out, cold | 822.2 t/s | 28.34 t/s | 161.6 s | 255.4 W | 11.25 Wh | 15.60 GiB |
-| 63,501 in / 128 out, cold | 942.2 t/s | 30.53 t/s | 71.6 s | 251.9 W | 4.93 Wh | 15.43 GiB |
-| 32,001 in / 128 out, cold | 1,098.0 t/s | 30.03 t/s | 33.4 s | 241.8 W | 2.20 Wh | 15.44 GiB |
-| 4,091 in / 128 out | 1,446.5 t/s | 31.58 t/s | 6.9 s | 177.9 W | 0.34 Wh | 15.36 GiB |
-| 481 in / 128 out | 1,083.6 t/s | 32.32 t/s | 4.7 s | 126.8 W | 0.17 Wh | 15.34 GiB |
-
-The 129K run used 0.087 Wh per 1k prompt tokens gross, 0.075 Wh net. Decode is
-28-32 t/s at every depth, versus 73.5 t/s for IQ2_S at 129K. The Q8 engram is
-21.76 GB instead of 11.52 GB, and the experts are 3-bit instead of 2.5-bit.
-
-Those changes are the likely cause; this run does not isolate them. Quality was
-not measured. Treat the ISTA unit as a higher-bit experiment, not the speed
-configuration.
-
 ## Caveats
 
 - One GPU, one machine, desktop compositor active.
