@@ -173,14 +173,41 @@ than a context or harness problem, though one task cannot prove the cause.
 This is a five-task pilot, not a HARD-51 solve rate. The failed Ansible task is
 the next one to inspect for a repeatable failure mode.
 
+## Current live: ISTA-DASLab GSQ-RCO IQ3_XXS
+
+The live unit is `llama-server-qwen4-ista`: 15.54 GB of experts plus the shared
+21.76 GB Q8 engram, 128K q4 KV, one slot.
+
+These reruns had no other process on `/dev/dri/renderD128` and no prefix cache.
+They use raw `/completion`, seed 42, 128 output tokens and one run each. The
+`high` chat reasoning default does not affect raw completion.
+
+| workload | prefill | generation | wall |
+|---|---:|---:|---:|
+| 129,001 in / 128 out, cold | 943.8 t/s | 72.75 t/s | 138.5 s |
+| 63,501 in / 128 out, cold | 1,171.1 t/s | 82.67 t/s | 55.8 s |
+| 32,001 in / 128 out, cold | 1,380.7 t/s | 82.66 t/s | 25.5 s |
+| 4,091 in / 128 out | 1,907.1 t/s | 92.10 t/s | — |
+| 481 in / 128 out | 1,494.3 t/s | 96.56 t/s | — |
+
+An earlier ISTA table reported 28-32 t/s decode while another process was using
+the card. Those numbers were contention, not model behavior, and are removed.
+The clean 129K result is 72.75 t/s, within about 1-2% of IQ2_S at 73.5 t/s.
+Clean ISTA power, energy and peak VRAM were not measured, so none are claimed.
+
+Quality was not measured. The higher-bit experts and larger Q8 engram may be a
+quality upgrade, but that is unproven.
+
 ## Caveats
 
 - One GPU, one machine, desktop compositor active.
-- UD-IQ2_S and UD-IQ2_XXS are aggressive quantizations. Quality was not
-  benchmarked here.
+- UD-IQ2_S, UD-IQ2_XXS and ISTA IQ3_XXS are aggressive quantizations. Quality
+  was not benchmarked here.
 - Run-to-run spread on this box is a few percent. Compare numbers from one
   session.
-- The 129K row is a single cold run of repeated filler text. It was not repeated.
+- The IQ2_S and ISTA 129K rows are single cold runs of repeated filler text.
+  They were not repeated, and the ISTA row has no clean energy or peak VRAM
+  measurement.
 
 ## Model files
 
@@ -191,6 +218,8 @@ the next one to inspect for a repeatable failure mode.
 | `Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf` | 14.02 GB | weights |
 | `Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf` | 11.52 GB | PLE/engram table, kept on CPU/disk |
 | `mmproj-F16.gguf` | 899 MB | vision projector, vision unit only |
+| `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf` | 15.54 GB | current live ISTA experts |
+| `Qwen4-35B-A3B-engram-Q8_0.gguf_file` | 21.76 GB | current live Q8 engram |
 
 Revision `85a51187d937d87d799be9a10fa30732ee31432c` for the IQ2_S pack.
 Revision `7912e0a28be23d641d95c0fafb9ffaf423312395` for the IQ2_XXS pack and its
